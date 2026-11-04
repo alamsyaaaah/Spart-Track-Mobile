@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../stock/presentation/stock_page.dart';
 import '../../transactions/presentation/transfer_page.dart';
+import '../../profile/presentation/profile_page.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -43,7 +44,7 @@ class _DashboardPageState extends State<DashboardPage> {
             const StockPage(),
             const TransferPage(),
             _buildPlaceholder('Laporan'),
-            _buildPlaceholder('Profil'),
+            const ProfilePage(),
           ],
         ),
       ),
@@ -92,60 +93,51 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: orange,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(
-              Icons.inventory_2,
-              color: Colors.white,
-              size: 22,
-            ),
+Widget _buildHeader() {
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+    child: Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: orange,
+            borderRadius: BorderRadius.circular(13),
           ),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Text(
-              'Beranda',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF20232A),
-              ),
-            ),
+          child: const Icon(
+            Icons.home_outlined,
+            color: Colors.white,
+            size: 23,
           ),
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none),
-            color: const Color(0xFF343840),
-          ),
-          const SizedBox(width: 4),
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: const Color(0xFFB94B19),
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              onPressed: () {
-                setState(() => selectedIndex = 4);
-              },
-              icon: const Icon(
-                Icons.person_outline,
-                color: Colors.white,
-                size: 21,
-              ),
+        ),
+        const SizedBox(width: 12),
+        const Expanded(
+          child: Text(
+            'Beranda',
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF252525),
             ),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+        IconButton(
+          onPressed: () {},
+          icon: const Icon(Icons.notifications_none_rounded),
+          color: Color(0xFF252525),
+        ),
+        IconButton(
+          onPressed: () {
+            setState(() => selectedIndex = 4);
+          },
+          icon: const Icon(Icons.account_circle_outlined),
+          color: Color(0xFF252525),
+        ),
+      ],
+    ),
+  );
+}
 
   Widget _buildSearch() {
     return Container(

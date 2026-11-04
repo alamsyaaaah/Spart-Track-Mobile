@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
+
 import '../constants/api_constants.dart';
+import '../storage/token_storage.dart';
 
 class ApiClient {
   static final Dio dio = Dio(
@@ -10,7 +12,20 @@ class ApiClient {
       headers: {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
+        'ngrok-skip-browser-warning': 'true',
       },
     ),
-  );
+  )..interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          final token = await TokenStorage.getToken();
+
+          if (token != null && token.isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer $token';
+          }
+
+          handler.next(options);
+        },
+      ),
+    );
 }

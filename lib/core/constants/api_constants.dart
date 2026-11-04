@@ -1,3 +1,4 @@
 class ApiConstants {
-  static const String baseUrl = 'http://192.168.0.117:8001/api';
+  static const String baseUrl =
+      'https://excuse-padlock-elf.ngrok-free.dev/api';
 }

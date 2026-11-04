@@ -1,5 +1,9 @@
-
 import 'package:flutter/material.dart';
+
+import '../data/stock_api.dart';
+import '../data/toko_api.dart';
+import '../models/stock_model.dart';
+import '../models/toko_model.dart';
 
 class StockPage extends StatefulWidget {
   const StockPage({super.key});
@@ -12,69 +16,84 @@ class _StockPageState extends State<StockPage> {
   static const orange = Color(0xFFFF6B2C);
   static const background = Color(0xFFF7F8FC);
 
-  String selectedStore = 'Semua toko';
   String searchText = '';
   String sortBy = 'Nama A-Z';
 
-  final stores = ['Semua toko', 'Puspowarno', 'Kalibanteng'];
+  // ID 0 berarti semua toko.
+  int selectedStoreId = 0;
 
-  final List<Map<String, dynamic>> stockItems = [
-    {
-      'name': 'Oli Mesin',
-      'code': 'SP001',
-      'store': 'Puspowarno',
-      'qty': 20,
-    },
-    {
-      'name': 'Kampas Rem Depan',
-      'code': 'SP002',
-      'store': 'Puspowarno',
-      'qty': 20,
-    },
-    {
-      'name': 'Busi NGK',
-      'code': 'SP003',
-      'store': 'Kalibanteng',
-      'qty': 20,
-    },
-    {
-      'name': 'Filter Oli',
-      'code': 'SP004',
-      'store': 'Puspowarno',
-      'qty': 20,
-    },
-    {
-      'name': 'Kapan Rem Depan',
-      'code': 'SP005',
-      'store': 'Puspowarno',
-      'qty': 16,
-    },
-  ];
+  List<StockModel> stocks = [];
+  List<TokoModel> stores = [];
+
+  bool isLoading = true;
+  String? errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStocks();
+  }
+
+  Future<void> _loadStocks() async {
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final stockResult = await StockApi.getStocks();
+      final storeResult = await TokoApi.getTokos();
+
+      if (!mounted) return;
+
+      setState(() {
+        stocks = stockResult;
+        stores = storeResult;
+        isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        errorMessage = 'Gagal mengambil data stok dari server.';
+        isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final filteredItems = stockItems.where((item) {
-      final matchesStore = selectedStore == 'Semua toko' ||
-          item['store'] == selectedStore;
-
+    final filteredItems = stocks.where((item) {
       final query = searchText.toLowerCase();
-      final matchesSearch = item['name'].toString().toLowerCase().contains(query) ||
-          item['code'].toString().toLowerCase().contains(query);
 
-      return matchesStore && matchesSearch;
+      final matchesSearch =
+          item.nama.toLowerCase().contains(query) ||
+          (item.barcode ?? '').toLowerCase().contains(query) ||
+          (item.merk ?? '').toLowerCase().contains(query) ||
+          item.alamat.toLowerCase().contains(query);
+
+      final matchesStore =
+          selectedStoreId == 0 || item.idToko == selectedStoreId;
+
+      return matchesSearch && matchesStore;
     }).toList();
 
     if (sortBy == 'Nama A-Z') {
-      filteredItems.sort((a, b) => a['name'].compareTo(b['name']));
-    } else if (sortBy == 'Stok terbanyak') {
-      filteredItems.sort((a, b) => b['qty'].compareTo(a['qty']));
+      filteredItems.sort((a, b) => a.nama.compareTo(b.nama));
+    } else if (sortBy == 'Harga tertinggi') {
+      filteredItems.sort((a, b) => b.harga.compareTo(a.harga));
     } else {
-      filteredItems.sort((a, b) => a['qty'].compareTo(b['qty']));
+      filteredItems.sort((a, b) => a.harga.compareTo(b.harga));
     }
 
-    final totalStock = filteredItems.fold<int>(
+    // Menghitung jenis sparepart tanpa menghitung produk yang sama dua kali.
+    final totalTypes =
+        filteredItems.map((item) => item.idSparepart).toSet().length;
+
+    // Menghitung jumlah seluruh unit stok sesuai filter toko.
+    final totalUnits = filteredItems.fold<int>(
       0,
-      (sum, item) => sum + (item['qty'] as int),
+      (total, item) => total + item.jumlahSisa,
     );
 
     return Container(
@@ -84,37 +103,58 @@ class _StockPageState extends State<StockPage> {
           children: [
             _header(),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 5, 18, 20),
-                children: [
-                  _searchField(),
-                  const SizedBox(height: 18),
-                  _storeFilter(),
-                  const SizedBox(height: 23),
-                  const Text(
-                    'Ringkasan Stok',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _summary(totalStock, filteredItems.length),
-                  const SizedBox(height: 23),
-                  _listHeader(),
-                  const SizedBox(height: 10),
-                  if (filteredItems.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(30),
-                      child: Text(
-                        'Sparepart tidak ditemukan.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.grey),
+              child: RefreshIndicator(
+                color: orange,
+                onRefresh: _loadStocks,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(18, 5, 18, 20),
+                  children: [
+                    _searchField(),
+                    const SizedBox(height: 23),
+
+                    const Text(
+                      'Ringkasan Stok',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
                       ),
-                    )
-                  else
-                    ...filteredItems.map(_stockCard),
-                ],
+                    ),
+                    const SizedBox(height: 10),
+
+                    _summary(totalTypes, totalUnits),
+                    const SizedBox(height: 20),
+
+                    _storeFilter(),
+                    const SizedBox(height: 20),
+
+                    _listHeader(),
+                    const SizedBox(height: 10),
+
+                    if (isLoading)
+                      const Padding(
+                        padding: EdgeInsets.all(35),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: orange,
+                          ),
+                        ),
+                      )
+                    else if (errorMessage != null)
+                      _errorView()
+                    else if (filteredItems.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(30),
+                        child: Text(
+                          'Data stok tidak ditemukan.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.grey),
+                        ),
+                      )
+                    else
+                      ...filteredItems.map(_stockCard),
+                  ],
+                ),
               ),
             ),
           ],
@@ -123,30 +163,52 @@ class _StockPageState extends State<StockPage> {
     );
   }
 
+  // HEADER
   Widget _header() {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 12),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
       child: Row(
         children: [
-          Icon(Icons.inventory_2, color: orange, size: 28),
-          SizedBox(width: 10),
-          Text(
-            'Stok',
-            style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: orange,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: const Icon(
+              Icons.inventory_2_outlined,
+              color: Colors.white,
+              size: 23,
+            ),
           ),
-          Spacer(),
-          Icon(Icons.notifications_none, size: 25),
-          SizedBox(width: 15),
-          CircleAvatar(
-            radius: 17,
-            backgroundColor: Color(0xFFB94B19),
-            child: Icon(Icons.person_outline, color: Colors.white, size: 20),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Stok',
+              style: TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF252525),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.notifications_none_rounded),
+            color: const Color(0xFF252525),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.account_circle_outlined),
+            color: const Color(0xFF252525),
           ),
         ],
       ),
     );
   }
 
+  // PENCARIAN
   Widget _searchField() {
     return Container(
       height: 44,
@@ -156,11 +218,19 @@ class _StockPageState extends State<StockPage> {
         border: Border.all(color: const Color(0xFFE8E9EE)),
       ),
       child: TextField(
-        onChanged: (value) => setState(() => searchText = value),
+        onChanged: (value) {
+          setState(() => searchText = value);
+        },
         decoration: const InputDecoration(
-          hintText: 'Cari Part No, SKU Onderdil, atau Rak...',
-          hintStyle: TextStyle(fontSize: 12, color: Colors.grey),
-          prefixIcon: Icon(Icons.search, color: Colors.grey),
+          hintText: 'Cari nama, barcode, atau merk sparepart...',
+          hintStyle: TextStyle(
+            fontSize: 12,
+            color: Colors.grey,
+          ),
+          prefixIcon: Icon(
+            Icons.search,
+            color: Colors.grey,
+          ),
           border: InputBorder.none,
           contentPadding: EdgeInsets.symmetric(vertical: 12),
         ),
@@ -168,50 +238,13 @@ class _StockPageState extends State<StockPage> {
     );
   }
 
-  Widget _storeFilter() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Lokasi toko',
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 10),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: stores.map((store) {
-              final selected = selectedStore == store;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(store),
-                  selected: selected,
-                  onSelected: (_) => setState(() => selectedStore = store),
-                  selectedColor: const Color(0xFFFFEEE8),
-                  backgroundColor: Colors.white,
-                  labelStyle: TextStyle(
-                    fontSize: 11,
-                    color: selected ? orange : Colors.black87,
-                    fontWeight:
-                        selected ? FontWeight.bold : FontWeight.normal,
-                  ),
-                  side: BorderSide(
-                    color: selected ? orange : const Color(0xFFE8E9EE),
-                  ),
-                  showCheckmark: false,
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _summary(int totalStock, int totalTypes) {
+  // RINGKASAN STOK
+  Widget _summary(int totalTypes, int totalUnits) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 17, horizontal: 15),
+      padding: const EdgeInsets.symmetric(
+        vertical: 17,
+        horizontal: 15,
+      ),
       decoration: _decoration(),
       child: Row(
         children: [
@@ -219,15 +252,19 @@ class _StockPageState extends State<StockPage> {
             child: _summaryItem(
               'JENIS SPAREPART',
               '$totalTypes Jenis',
-              Icons.location_on_outlined,
+              Icons.inventory_2_outlined,
             ),
           ),
-          Container(width: 1, height: 40, color: const Color(0xFFEDEEF2)),
+          Container(
+            width: 1,
+            height: 40,
+            color: const Color(0xFFEDEEF2),
+          ),
           const SizedBox(width: 15),
           Expanded(
             child: _summaryItem(
               'TOTAL UNIT STOK',
-              '$totalStock Unit',
+              '$totalUnits Unit',
               Icons.warehouse_outlined,
             ),
           ),
@@ -236,7 +273,11 @@ class _StockPageState extends State<StockPage> {
     );
   }
 
-  Widget _summaryItem(String title, String value, IconData icon) {
+  Widget _summaryItem(
+    String title,
+    String value,
+    IconData icon,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -268,35 +309,114 @@ class _StockPageState extends State<StockPage> {
     );
   }
 
+  // FILTER TOKO
+  Widget _storeFilter() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Filter Toko',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: const Color(0xFFE8E9EE),
+            ),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              value: selectedStoreId,
+              isExpanded: true,
+              icon: const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: orange,
+              ),
+              style: const TextStyle(
+                fontSize: 12,
+                color: Colors.black87,
+              ),
+              items: [
+                const DropdownMenuItem<int>(
+                  value: 0,
+                  child: Text('Semua Toko'),
+                ),
+                ...stores.map(
+                  (store) => DropdownMenuItem<int>(
+                    value: store.id,
+                    child: Text(
+                      store.alamat,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() {
+                    selectedStoreId = value;
+                  });
+                }
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // JUDUL DAFTAR DAN PENGURUTAN
   Widget _listHeader() {
     return Row(
       children: [
         const Expanded(
           child: Text(
             'Daftar Sparepart',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
-        const Icon(Icons.sort, size: 16, color: Colors.grey),
+        const Icon(
+          Icons.sort,
+          size: 16,
+          color: Colors.grey,
+        ),
         const SizedBox(width: 5),
         DropdownButtonHideUnderline(
           child: DropdownButton<String>(
             value: sortBy,
             isDense: true,
-            style: const TextStyle(fontSize: 11, color: Colors.black87),
+            style: const TextStyle(
+              fontSize: 11,
+              color: Colors.black87,
+            ),
             items: const [
-              DropdownMenuItem(value: 'Nama A-Z', child: Text('Nama A-Z')),
               DropdownMenuItem(
-                value: 'Stok terbanyak',
-                child: Text('Stok terbanyak'),
+                value: 'Nama A-Z',
+                child: Text('Nama A-Z'),
               ),
               DropdownMenuItem(
-                value: 'Stok terendah',
-                child: Text('Stok terendah'),
+                value: 'Harga tertinggi',
+                child: Text('Harga tertinggi'),
+              ),
+              DropdownMenuItem(
+                value: 'Harga terendah',
+                child: Text('Harga terendah'),
               ),
             ],
             onChanged: (value) {
-              if (value != null) setState(() => sortBy = value);
+              if (value != null) {
+                setState(() => sortBy = value);
+              }
             },
           ),
         ),
@@ -304,19 +424,37 @@ class _StockPageState extends State<StockPage> {
     );
   }
 
-  Widget _stockCard(Map<String, dynamic> item) {
+  // KARTU STOK
+  Widget _stockCard(StockModel item) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 13,
+        vertical: 15,
+      ),
       decoration: _decoration(),
       child: Row(
         children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFEEE8),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.settings_outlined,
+              color: orange,
+              size: 23,
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item['name'],
+                  item.nama,
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
@@ -324,33 +462,117 @@ class _StockPageState extends State<StockPage> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  'Barcode: ${item['code']}',
-                  style: const TextStyle(fontSize: 10, color: Colors.grey),
+                  'Barcode: ${item.barcode ?? '-'}',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Toko: ${item['store']}',
-                  style: const TextStyle(fontSize: 10, color: Colors.grey),
+                  'Merk: ${item.merk ?? '-'} | Warna: ${item.warna ?? '-'}',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Toko: ${item.alamat}',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Harga: ${_formatRupiah(item.harga)}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: orange,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'Stok: ${item.jumlahSisa} Unit',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: item.jumlahSisa <= 5
+                            ? Colors.red
+                            : Colors.green,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          Text(
-            '${item['qty']}',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(width: 4),
-          const Text('unit', style: TextStyle(fontSize: 10)),
         ],
       ),
     );
   }
 
+  // FORMAT RUPIAH
+  String _formatRupiah(double value) {
+    final formatted = value.toStringAsFixed(0);
+    final reversed = formatted.split('').reversed.toList();
+    final result = <String>[];
+
+    for (int i = 0; i < reversed.length; i++) {
+      if (i > 0 && i % 3 == 0) {
+        result.add('.');
+      }
+      result.add(reversed[i]);
+    }
+
+    return 'Rp ${result.reversed.join()}';
+  }
+
+  // ERROR DAN TOMBOL COBA LAGI
+  Widget _errorView() {
+    return Padding(
+      padding: const EdgeInsets.all(25),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: 40,
+            color: Colors.grey,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            errorMessage!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.grey),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: _loadStocks,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Coba lagi'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: orange,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // DEKORASI KARTU
   BoxDecoration _decoration() {
     return BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(15),
-      border: Border.all(color: const Color(0xFFE9EAF0)),
+      border: Border.all(
+        color: const Color(0xFFE9EAF0),
+      ),
       boxShadow: [
         BoxShadow(
           color: Colors.black.withValues(alpha: 0.025),

@@ -1,6 +1,9 @@
 
 import 'package:flutter/material.dart';
 
+import '../../stock/data/toko_api.dart';
+import '../../stock/models/toko_model.dart';
+
 class PurchasePage extends StatefulWidget {
   const PurchasePage({super.key});
 
@@ -19,18 +22,19 @@ class _PurchasePageState extends State<PurchasePage> {
   final TextEditingController notesController =
       TextEditingController();
 
-  final List<String> stores = [
-    'Jl. Puspowarno Tengah',
-    'Kalibanteng Kulon',
-  ];
+  // DATA TOKO DARI API LARAVEL
+  List<TokoModel> stores = [];
+  int? selectedStoreId;
 
-  String? selectedStore = 'Jl. Puspowarno Tengah';
+  bool isLoadingStores = true;
+  String? storeError;
 
   DateTime purchaseDate = DateTime.now();
 
   int quantity = 1;
   final double price = 75000;
 
+  // DATA BARANG SEMENTARA (DUMMY)
   String productName = 'Oli Mesin';
   String productCode = 'SP001';
   String brand = 'Contoh Merk';
@@ -45,9 +49,48 @@ class _PurchasePageState extends State<PurchasePage> {
 
   String formatRupiah(double value) {
     return 'Rp ${value.toStringAsFixed(0).replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (match) => '${match[1]}.',
-    )}';
+          RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+          (match) => '${match[1]}.',
+        )}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTokos();
+  }
+
+  // MENGAMBIL DATA TOKO DARI LARAVEL
+  Future<void> _loadTokos() async {
+    setState(() {
+      isLoadingStores = true;
+      storeError = null;
+    });
+
+    try {
+      final result = await TokoApi.getTokos();
+
+      if (!mounted) return;
+
+      setState(() {
+        stores = result;
+        selectedStoreId =
+            stores.isNotEmpty ? stores.first.id : null;
+        isLoadingStores = false;
+
+        if (stores.isEmpty) {
+          storeError = 'Belum ada data toko.';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        isLoadingStores = false;
+        storeError =
+            'Gagal mengambil data toko dari server.';
+      });
+    }
   }
 
   @override
@@ -66,7 +109,9 @@ class _PurchasePageState extends State<PurchasePage> {
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+          ),
           color: dark,
         ),
         title: Text(
@@ -131,34 +176,54 @@ class _PurchasePageState extends State<PurchasePage> {
 
           _fieldLabel('Toko / Lokasi Penerima'),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            // ignore: deprecated_member_use
-            initialValue: selectedStore,
+
+          DropdownButtonFormField<int>(
+            initialValue: selectedStoreId,
             isExpanded: true,
             decoration: _inputDecoration(
-              hint: 'Pilih toko penerima',
+              hint: isLoadingStores
+                  ? 'Memuat data toko...'
+                  : 'Pilih toko penerima',
               icon: Icons.store_outlined,
             ),
             items: stores.map((store) {
-              return DropdownMenuItem(
-                value: store,
+              return DropdownMenuItem<int>(
+                value: store.id,
                 child: Text(
-                  store,
+                  store.alamat,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12),
                 ),
               );
             }).toList(),
-            onChanged: (value) {
-              setState(() {
-                selectedStore = value;
-              });
-            },
+            onChanged: isLoadingStores || storeError != null
+                ? null
+                : (value) {
+                    setState(() {
+                      selectedStoreId = value;
+                    });
+                  },
           ),
+
+          if (storeError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              storeError!,
+              style: const TextStyle(
+                color: Colors.red,
+                fontSize: 11,
+              ),
+            ),
+            TextButton(
+              onPressed: _loadTokos,
+              child: const Text('Coba lagi'),
+            ),
+          ],
 
           const SizedBox(height: 17),
           _fieldLabel('Tanggal Pembelian'),
           const SizedBox(height: 8),
+
           InkWell(
             onTap: _selectDate,
             child: Container(
@@ -196,6 +261,7 @@ class _PurchasePageState extends State<PurchasePage> {
           const SizedBox(height: 17),
           _fieldLabel('No. Referensi / PO'),
           const SizedBox(height: 8),
+
           TextField(
             controller: referenceController,
             decoration: _inputDecoration(
@@ -207,6 +273,7 @@ class _PurchasePageState extends State<PurchasePage> {
           const SizedBox(height: 17),
           _fieldLabel('Catatan Transaksi'),
           const SizedBox(height: 8),
+
           TextField(
             controller: notesController,
             maxLines: 3,
@@ -263,9 +330,11 @@ class _PurchasePageState extends State<PurchasePage> {
                     ),
                   ),
                   const SizedBox(width: 12),
+
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
                       children: [
                         Text(
                           productName,
@@ -286,11 +355,13 @@ class _PurchasePageState extends State<PurchasePage> {
                       ],
                     ),
                   ),
+
                   IconButton(
                     onPressed: () {
                       setState(() {
                         quantity = 1;
                       });
+
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
@@ -314,10 +385,12 @@ class _PurchasePageState extends State<PurchasePage> {
                 children: [
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
                       children: [
                         _fieldLabel('Jumlah Barang'),
                         const SizedBox(height: 9),
+
                         Row(
                           children: [
                             _quantityButton(
@@ -328,8 +401,10 @@ class _PurchasePageState extends State<PurchasePage> {
                                 }
                               },
                             ),
+
                             Padding(
-                              padding: const EdgeInsets.symmetric(
+                              padding:
+                                  const EdgeInsets.symmetric(
                                 horizontal: 13,
                               ),
                               child: Text(
@@ -341,6 +416,7 @@ class _PurchasePageState extends State<PurchasePage> {
                                 ),
                               ),
                             ),
+
                             _quantityButton(
                               icon: Icons.add,
                               onTap: () {
@@ -352,9 +428,11 @@ class _PurchasePageState extends State<PurchasePage> {
                       ],
                     ),
                   ),
+
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                      crossAxisAlignment:
+                          CrossAxisAlignment.end,
                       children: [
                         _fieldLabel('Harga / Unit'),
                         const SizedBox(height: 10),
@@ -373,6 +451,7 @@ class _PurchasePageState extends State<PurchasePage> {
               ),
 
               const SizedBox(height: 18),
+
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -403,32 +482,51 @@ class _PurchasePageState extends State<PurchasePage> {
         ),
 
         const SizedBox(height: 12),
+
         OutlinedButton.icon(
           onPressed: _showAddProductInfo,
-          icon: Icon(Icons.add_circle_outline, color: orange),
+          icon: Icon(
+            Icons.add_circle_outline,
+            color: orange,
+          ),
           label: Text(
             'Tambah Barang Lain',
-            style: TextStyle(color: orange, fontSize: 12),
+            style: TextStyle(
+              color: orange,
+              fontSize: 12,
+            ),
           ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, 45),
-            side: BorderSide(color: orange.withValues(alpha: 0.5)),
+            side: BorderSide(
+              color: orange.withValues(alpha: 0.5),
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
         ),
+
         const SizedBox(height: 10),
+
         OutlinedButton.icon(
           onPressed: _showScanInfo,
-          icon: Icon(Icons.qr_code_scanner, color: dark),
+          icon: Icon(
+            Icons.qr_code_scanner,
+            color: dark,
+          ),
           label: Text(
             'Scan Barang',
-            style: TextStyle(color: dark, fontSize: 12),
+            style: TextStyle(
+              color: dark,
+              fontSize: 12,
+            ),
           ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, 45),
-            side: const BorderSide(color: Color(0xFFDDDDDD)),
+            side: const BorderSide(
+              color: Color(0xFFDDDDDD),
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -449,6 +547,7 @@ class _PurchasePageState extends State<PurchasePage> {
             style: _sectionTitle(),
           ),
           const SizedBox(height: 14),
+
           InkWell(
             onTap: _showAttachmentInfo,
             child: Container(
@@ -506,10 +605,19 @@ class _PurchasePageState extends State<PurchasePage> {
             style: _sectionTitle(),
           ),
           const SizedBox(height: 20),
+
           _summaryRow('Total Varian / Jenis', '1 Jenis'),
-          _summaryRow('Total Kuantitas Fisik', '$quantity Unit'),
-          _summaryRow('PPN Masukan (0%)', formatRupiah(0)),
+          _summaryRow(
+            'Total Kuantitas Fisik',
+            '$quantity Unit',
+          ),
+          _summaryRow(
+            'PPN Masukan (0%)',
+            formatRupiah(0),
+          ),
+
           const Divider(height: 25),
+
           Row(
             children: [
               Expanded(
@@ -537,7 +645,7 @@ class _PurchasePageState extends State<PurchasePage> {
     );
   }
 
-  // SIMPAN
+  // TOMBOL SIMPAN
   Widget _buildSaveButton() {
     return SizedBox(
       width: double.infinity,
@@ -575,7 +683,9 @@ class _PurchasePageState extends State<PurchasePage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFEEEEEE)),
+        border: Border.all(
+          color: const Color(0xFFEEEEEE),
+        ),
       ),
       child: child,
     );
@@ -627,21 +737,32 @@ class _PurchasePageState extends State<PurchasePage> {
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(color: grey, fontSize: 11),
+      hintStyle: TextStyle(
+        color: grey,
+        fontSize: 11,
+      ),
       prefixIcon: icon == null
           ? null
-          : Icon(icon, color: grey, size: 18),
+          : Icon(
+              icon,
+              color: grey,
+              size: 18,
+            ),
       contentPadding: const EdgeInsets.symmetric(
         horizontal: 13,
         vertical: 14,
       ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: Color(0xFFE5E5E5)),
+        borderSide: const BorderSide(
+          color: Color(0xFFE5E5E5),
+        ),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: Color(0xFFE5E5E5)),
+        borderSide: const BorderSide(
+          color: Color(0xFFE5E5E5),
+        ),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
@@ -653,7 +774,9 @@ class _PurchasePageState extends State<PurchasePage> {
   BoxDecoration _inputBoxDecoration() {
     return BoxDecoration(
       borderRadius: BorderRadius.circular(11),
-      border: Border.all(color: const Color(0xFFE5E5E5)),
+      border: Border.all(
+        color: const Color(0xFFE5E5E5),
+      ),
     );
   }
 
@@ -688,7 +811,10 @@ class _PurchasePageState extends State<PurchasePage> {
           Expanded(
             child: Text(
               title,
-              style: TextStyle(color: grey, fontSize: 11),
+              style: TextStyle(
+                color: grey,
+                fontSize: 11,
+              ),
             ),
           ),
           Text(
@@ -750,8 +876,9 @@ class _PurchasePageState extends State<PurchasePage> {
     );
   }
 
+  // SIMPAN SEMENTARA
   void _savePurchase() {
-    if (selectedStore == null) {
+    if (selectedStoreId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Silakan pilih toko penerima.'),
@@ -767,7 +894,8 @@ class _PurchasePageState extends State<PurchasePage> {
           title: const Text('Form Pembelian Siap'),
           content: const Text(
             'Tampilan dan perhitungan pembelian sudah berjalan. '
-            'Penyimpanan ke database Laravel akan dibuat pada tahap integrasi API.',
+            'Penyimpanan ke database Laravel akan dibuat pada '
+            'tahap integrasi API.',
           ),
           actions: [
             TextButton(

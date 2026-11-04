@@ -1,5 +1,7 @@
-
 import 'package:flutter/material.dart';
+
+import '../../stock/data/toko_api.dart';
+import '../../stock/models/toko_model.dart';
 
 class SalesPage extends StatefulWidget {
   const SalesPage({super.key});
@@ -13,35 +15,26 @@ class _SalesPageState extends State<SalesPage> {
   final Color dark = const Color(0xFF252525);
   final Color grey = const Color(0xFF888888);
 
-  final TextEditingController referenceController =
-      TextEditingController();
+  final TextEditingController referenceController = TextEditingController();
+  final TextEditingController notesController = TextEditingController();
 
-  final TextEditingController notesController =
-      TextEditingController();
-
-  final List<String> stores = [
-    'Jl. Puspowarno Tengah',
-    'Kalibanteng Kulon',
-  ];
-
-  String? selectedStore = 'Jl. Puspowarno Tengah';
+  // Data toko diambil langsung dari API Laravel.
+  List<TokoModel> stores = [];
+  int? selectedStoreId;
+  bool isLoadingStores = true;
+  String? storeError;
 
   DateTime salesDate = DateTime.now();
 
-  // Data contoh stok tersedia
+  // Data contoh stok dan barang. Akan dihubungkan ke API pada tahap berikutnya.
   final int availableStock = 20;
-
   int quantity = 1;
-
   final double price = 85000;
-
   final String productName = 'Oli Mesin';
   final String productCode = 'SP001';
   final String brand = 'Contoh Merk';
 
-  // Perhitungan
   double get subtotal => quantity * price;
-
   double get totalSales => subtotal;
 
   String get formattedDate {
@@ -52,9 +45,46 @@ class _SalesPageState extends State<SalesPage> {
 
   String formatRupiah(double value) {
     return 'Rp ${value.toStringAsFixed(0).replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (match) => '${match[1]}.',
-    )}';
+          RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+          (match) => '${match[1]}.',
+        )}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTokos();
+  }
+
+  Future<void> _loadTokos() async {
+    setState(() {
+      isLoadingStores = true;
+      storeError = null;
+    });
+
+    try {
+      final result = await TokoApi.getTokos();
+
+      if (!mounted) return;
+
+      setState(() {
+        stores = result;
+        if (stores.isNotEmpty) {
+          selectedStoreId = stores.first.id;
+        } else {
+          selectedStoreId = null;
+          storeError = 'Belum ada data toko.';
+        }
+        isLoadingStores = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        isLoadingStores = false;
+        storeError = 'Gagal mengambil data toko. Periksa koneksi.';
+      });
+    }
   }
 
   @override
@@ -102,10 +132,7 @@ class _SalesPageState extends State<SalesPage> {
               child: Text(
                 'Stok akan berkurang setelah penjualan disimpan.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: grey,
-                  fontSize: 11,
-                ),
+                style: TextStyle(color: grey, fontSize: 11),
               ),
             ),
             const SizedBox(height: 25),
@@ -133,43 +160,16 @@ class _SalesPageState extends State<SalesPage> {
             ],
           ),
           const SizedBox(height: 22),
-
           _fieldLabel('Toko / Lokasi Pengeluaran'),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            initialValue: selectedStore,
-            isExpanded: true,
-            decoration: _inputDecoration(
-              hint: 'Pilih toko pengeluaran',
-              icon: Icons.store_outlined,
-            ),
-            items: stores.map((store) {
-              return DropdownMenuItem(
-                value: store,
-                child: Text(
-                  store,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              );
-            }).toList(),
-            onChanged: (value) {
-              setState(() {
-                selectedStore = value;
-              });
-            },
-          ),
-
+          _buildStoreDropdown(),
           const SizedBox(height: 17),
           _fieldLabel('Tanggal Penjualan'),
           const SizedBox(height: 8),
           InkWell(
             onTap: _selectDate,
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 13,
-                vertical: 15,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
               decoration: _inputBoxDecoration(),
               child: Row(
                 children: [
@@ -182,21 +182,14 @@ class _SalesPageState extends State<SalesPage> {
                   Expanded(
                     child: Text(
                       formattedDate,
-                      style: TextStyle(
-                        color: dark,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: dark, fontSize: 12),
                     ),
                   ),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    color: grey,
-                  ),
+                  Icon(Icons.keyboard_arrow_down_rounded, color: grey),
                 ],
               ),
             ),
           ),
-
           const SizedBox(height: 17),
           _fieldLabel('No. Referensi / PO'),
           const SizedBox(height: 8),
@@ -207,7 +200,6 @@ class _SalesPageState extends State<SalesPage> {
               icon: Icons.receipt_long_outlined,
             ),
           ),
-
           const SizedBox(height: 17),
           _fieldLabel('Catatan Transaksi'),
           const SizedBox(height: 8),
@@ -220,6 +212,59 @@ class _SalesPageState extends State<SalesPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildStoreDropdown() {
+    if (isLoadingStores) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(12),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (storeError != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            storeError!,
+            style: const TextStyle(color: Colors.red, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: _loadTokos,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Coba Lagi'),
+          ),
+        ],
+      );
+    }
+
+    return DropdownButtonFormField<int>(
+      initialValue: selectedStoreId,
+      isExpanded: true,
+      decoration: _inputDecoration(
+        hint: 'Pilih toko pengeluaran',
+        icon: Icons.store_outlined,
+      ),
+      items: stores.map((store) {
+        return DropdownMenuItem<int>(
+          value: store.id,
+          child: Text(
+            store.alamat,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12),
+          ),
+        );
+      }).toList(),
+      onChanged: (value) {
+        setState(() {
+          selectedStoreId = value;
+        });
+      },
     );
   }
 
@@ -247,7 +292,6 @@ class _SalesPageState extends State<SalesPage> {
           ],
         ),
         const SizedBox(height: 13),
-
         _sectionCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -261,10 +305,7 @@ class _SalesPageState extends State<SalesPage> {
                       color: const Color(0xFFFFF1EA),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(
-                      Icons.inventory_2_outlined,
-                      color: orange,
-                    ),
+                    child: Icon(Icons.inventory_2_outlined, color: orange),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -282,10 +323,7 @@ class _SalesPageState extends State<SalesPage> {
                         const SizedBox(height: 4),
                         Text(
                           '$productCode • $brand',
-                          style: TextStyle(
-                            color: grey,
-                            fontSize: 10,
-                          ),
+                          style: TextStyle(color: grey, fontSize: 10),
                         ),
                       ],
                     ),
@@ -300,10 +338,8 @@ class _SalesPageState extends State<SalesPage> {
                   ),
                 ],
               ),
-
               const SizedBox(height: 10),
-
-              // INFORMASI STOK
+              // INFORMASI STOK (masih data contoh)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
@@ -332,9 +368,7 @@ class _SalesPageState extends State<SalesPage> {
                   ],
                 ),
               ),
-
               const Divider(height: 25),
-
               Row(
                 children: [
                   Expanded(
@@ -354,9 +388,7 @@ class _SalesPageState extends State<SalesPage> {
                               },
                             ),
                             Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 13,
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 13),
                               child: Text(
                                 '$quantity',
                                 style: TextStyle(
@@ -394,7 +426,6 @@ class _SalesPageState extends State<SalesPage> {
                   ),
                 ],
               ),
-
               const SizedBox(height: 18),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -424,7 +455,6 @@ class _SalesPageState extends State<SalesPage> {
             ],
           ),
         ),
-
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: _showAddProductInfo,
@@ -435,15 +465,12 @@ class _SalesPageState extends State<SalesPage> {
           ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, 45),
-            side: BorderSide(
-              color: orange.withValues(alpha: 0.5),
-            ),
+            side: BorderSide(color: orange.withValues(alpha: 0.5)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
         ),
-
         const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: _showScanInfo,
@@ -470,10 +497,7 @@ class _SalesPageState extends State<SalesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Ringkasan Penjualan',
-            style: _sectionTitle(),
-          ),
+          Text('Ringkasan Penjualan', style: _sectionTitle()),
           const SizedBox(height: 20),
           _summaryRow('Total Unit Keluar', '$quantity Unit'),
           _summaryRow('PPN Masukan (0%)', formatRupiah(0)),
@@ -509,19 +533,12 @@ class _SalesPageState extends State<SalesPage> {
             ),
             child: Row(
               children: [
-                Icon(
-                  Icons.info_outline,
-                  color: grey,
-                  size: 17,
-                ),
+                Icon(Icons.info_outline, color: grey, size: 17),
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
                     'Bebas PPN Bengkel',
-                    style: TextStyle(
-                      color: grey,
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: grey, fontSize: 11),
                   ),
                 ),
               ],
@@ -539,10 +556,7 @@ class _SalesPageState extends State<SalesPage> {
       height: 52,
       child: ElevatedButton.icon(
         onPressed: _saveSales,
-        icon: const Icon(
-          Icons.save_outlined,
-          color: Colors.white,
-        ),
+        icon: const Icon(Icons.save_outlined, color: Colors.white),
         label: const Text(
           'Simpan Penjualan',
           style: TextStyle(
@@ -570,9 +584,7 @@ class _SalesPageState extends State<SalesPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFFEEEEEE),
-        ),
+        border: Border.all(color: const Color(0xFFEEEEEE)),
       ),
       child: child,
     );
@@ -599,10 +611,7 @@ class _SalesPageState extends State<SalesPage> {
 
   Widget _statusBadge(String label, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 7,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
@@ -624,28 +633,16 @@ class _SalesPageState extends State<SalesPage> {
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(
-        color: grey,
-        fontSize: 11,
-      ),
-      prefixIcon: icon == null
-          ? null
-          : Icon(icon, color: grey, size: 18),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 13,
-        vertical: 14,
-      ),
+      hintStyle: TextStyle(color: grey, fontSize: 11),
+      prefixIcon: icon == null ? null : Icon(icon, color: grey, size: 18),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(
-          color: Color(0xFFE5E5E5),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFE5E5E5)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(
-          color: Color(0xFFE5E5E5),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFE5E5E5)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
@@ -657,9 +654,7 @@ class _SalesPageState extends State<SalesPage> {
   BoxDecoration _inputBoxDecoration() {
     return BoxDecoration(
       borderRadius: BorderRadius.circular(11),
-      border: Border.all(
-        color: const Color(0xFFE5E5E5),
-      ),
+      border: Border.all(color: const Color(0xFFE5E5E5)),
     );
   }
 
@@ -677,11 +672,7 @@ class _SalesPageState extends State<SalesPage> {
           color: const Color(0xFFFFF1EA),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(
-          icon,
-          color: orange,
-          size: 17,
-        ),
+        child: Icon(icon, color: orange, size: 17),
       ),
     );
   }
@@ -694,10 +685,7 @@ class _SalesPageState extends State<SalesPage> {
           Expanded(
             child: Text(
               title,
-              style: TextStyle(
-                color: grey,
-                fontSize: 11,
-              ),
+              style: TextStyle(color: grey, fontSize: 11),
             ),
           ),
           Text(
@@ -757,9 +745,7 @@ class _SalesPageState extends State<SalesPage> {
   void _showScanInfo() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text(
-          'Fitur scan barang akan dibuat pada tahap berikutnya.',
-        ),
+        content: Text('Fitur scan barang akan dibuat pada tahap berikutnya.'),
       ),
     );
   }
@@ -775,7 +761,7 @@ class _SalesPageState extends State<SalesPage> {
   }
 
   void _saveSales() {
-    if (selectedStore == null) {
+    if (selectedStoreId == null) {
       _showMessage('Silakan pilih toko pengeluaran.');
       return;
     }
@@ -798,13 +784,8 @@ class _SalesPageState extends State<SalesPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-              child: Text(
-                'Mengerti',
-                style: TextStyle(color: orange),
-              ),
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text('Mengerti', style: TextStyle(color: orange)),
             ),
           ],
         );

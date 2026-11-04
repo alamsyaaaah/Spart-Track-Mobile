@@ -1,5 +1,6 @@
-
 import 'package:flutter/material.dart';
+import '../../stock/data/toko_api.dart';
+import '../../stock/models/toko_model.dart';
 
 enum TransferMode { send, receive }
 
@@ -40,16 +41,16 @@ class _TransferFormPageState extends State<TransferFormPage> {
 
   final TextEditingController notesController = TextEditingController();
 
-  final List<String> stores = [
-    'Jl. Puspowarno Tengah',
-    'Kalibanteng Kulon',
-  ];
+  List<TokoModel> stores = [];
+  int? sourceStoreId;
+  int? destinationStoreId;
 
-  String? sourceStore = 'Jl. Puspowarno Tengah';
-  String? destinationStore = 'Kalibanteng Kulon';
+  bool isLoadingStores = true;
+  String? storeError;
 
   DateTime transferDate = DateTime.now();
 
+  // Data barang masih berupa data simulasi.
   final int availableStock = 20;
   int quantity = 1;
 
@@ -64,12 +65,68 @@ class _TransferFormPageState extends State<TransferFormPage> {
   String get transactionTitle =>
       isSend ? 'Keluar Gudang' : 'Masuk Gudang';
 
-  double get formattedQuantity => quantity.toDouble();
+  String? get sourceStoreName {
+    for (final store in stores) {
+      if (store.id == sourceStoreId) return store.alamat;
+    }
+    return null;
+  }
+
+  String? get destinationStoreName {
+    for (final store in stores) {
+      if (store.id == destinationStoreId) return store.alamat;
+    }
+    return null;
+  }
 
   String get formattedDate {
     return '${transferDate.day.toString().padLeft(2, '0')}/'
         '${transferDate.month.toString().padLeft(2, '0')}/'
         '${transferDate.year}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTokos();
+  }
+
+  Future<void> _loadTokos() async {
+    setState(() {
+      isLoadingStores = true;
+      storeError = null;
+    });
+
+    try {
+      final result = await TokoApi.getTokos();
+
+      if (!mounted) return;
+
+      setState(() {
+        stores = result;
+
+        if (stores.isNotEmpty) {
+          sourceStoreId = stores.first.id;
+        } else {
+          sourceStoreId = null;
+        }
+
+        if (stores.length > 1) {
+          destinationStoreId = stores[1].id;
+        } else {
+          destinationStoreId = null;
+        }
+
+        isLoadingStores = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        isLoadingStores = false;
+        storeError = 'Gagal mengambil data toko. Periksa koneksi API.';
+      });
+    }
   }
 
   @override
@@ -152,59 +209,29 @@ class _TransferFormPageState extends State<TransferFormPage> {
 
           _fieldLabel('Toko Asal'),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            initialValue: sourceStore,
-            isExpanded: true,
-            decoration: _inputDecoration(
-              hint: 'Pilih toko asal',
-              icon: Icons.store_outlined,
-            ),
-            items: stores.map((store) {
-              return DropdownMenuItem(
-                value: store,
-                child: Text(
-                  store,
-                  style: const TextStyle(fontSize: 12),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              );
-            }).toList(),
-            onChanged: isSend
-                ? (value) {
-                    setState(() {
-                      sourceStore = value;
-                    });
-                  }
-                : null,
+          _buildStoreDropdown(
+            selectedId: sourceStoreId,
+            hint: 'Pilih toko asal',
+            icon: Icons.store_outlined,
+            onChanged: (value) {
+            setState(() {
+              sourceStoreId = value;
+            });
+          },
           ),
 
           const SizedBox(height: 17),
           _fieldLabel('Toko Tujuan'),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            initialValue: destinationStore,
-            isExpanded: true,
-            decoration: _inputDecoration(
-              hint: 'Pilih toko tujuan',
-              icon: Icons.location_on_outlined,
-            ),
-            items: stores.map((store) {
-              return DropdownMenuItem(
-                value: store,
-                child: Text(
-                  store,
-                  style: const TextStyle(fontSize: 12),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              );
-            }).toList(),
-            onChanged: isSend
-                ? (value) {
-                    setState(() {
-                      destinationStore = value;
-                    });
-                  }
-                : null,
+          _buildStoreDropdown(
+            selectedId: destinationStoreId,
+            hint: 'Pilih toko tujuan',
+            icon: Icons.location_on_outlined,
+            onChanged: (value) {
+            setState(() {
+              destinationStoreId = value;
+            });
+          },
           ),
 
           const SizedBox(height: 17),
@@ -253,6 +280,72 @@ class _TransferFormPageState extends State<TransferFormPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildStoreDropdown({
+    required int? selectedId,
+    required String hint,
+    required IconData icon,
+    required ValueChanged<int?>? onChanged,
+  }) {
+    if (isLoadingStores) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 14),
+        child: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (storeError != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            storeError!,
+            style: const TextStyle(
+              color: Colors.red,
+              fontSize: 11,
+            ),
+          ),
+          TextButton.icon(
+            onPressed: _loadTokos,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Coba Lagi'),
+          ),
+        ],
+      );
+    }
+
+    if (stores.isEmpty) {
+      return const Text(
+        'Belum ada data toko.',
+        style: TextStyle(
+          color: Colors.red,
+          fontSize: 11,
+        ),
+      );
+    }
+
+    return DropdownButtonFormField<int>(
+      initialValue: selectedId,
+      isExpanded: true,
+      decoration: _inputDecoration(
+        hint: hint,
+        icon: icon,
+      ),
+      items: stores.map((store) {
+        return DropdownMenuItem<int>(
+          value: store.id,
+          child: Text(
+            store.alamat,
+            style: const TextStyle(fontSize: 12),
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
+      }).toList(),
+      onChanged: onChanged,
     );
   }
 
@@ -695,12 +788,17 @@ class _TransferFormPageState extends State<TransferFormPage> {
   }
 
   void _saveTransfer() {
-    if (sourceStore == null || destinationStore == null) {
+    if (isLoadingStores || storeError != null || stores.isEmpty) {
+      _showMessage('Data toko belum tersedia. Silakan muat ulang data toko.');
+      return;
+    }
+
+    if (sourceStoreId == null || destinationStoreId == null) {
       _showMessage('Silakan pilih toko asal dan toko tujuan.');
       return;
     }
 
-    if (sourceStore == destinationStore) {
+    if (sourceStoreId == destinationStoreId) {
       _showMessage('Toko asal dan tujuan tidak boleh sama.');
       return;
     }
@@ -718,8 +816,10 @@ class _TransferFormPageState extends State<TransferFormPage> {
             isSend ? 'Transfer Siap Disimpan' : 'Penerimaan Siap Disimpan',
           ),
           content: Text(
-            'Toko asal: $sourceStore\n'
-            'Toko tujuan: $destinationStore\n'
+            'Toko asal: $sourceStoreName\n'
+            'Toko tujuan: $destinationStoreName\n'
+            'ID toko asal: $sourceStoreId\n'
+            'ID toko tujuan: $destinationStoreId\n'
             'Barang: $productName\n'
             'Jumlah: $quantity unit\n\n'
             'Penyimpanan ke database Laravel akan dibuat pada tahap integrasi API.',
