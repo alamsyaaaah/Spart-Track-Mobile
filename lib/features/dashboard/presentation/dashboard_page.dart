@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../stock/presentation/stock_page.dart';
 import '../../transactions/presentation/transfer_page.dart';
 import '../../profile/presentation/profile_page.dart';
+import '../../reports/presentation/reports_page.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -43,7 +45,7 @@ class _DashboardPageState extends State<DashboardPage> {
             _buildHome(),
             const StockPage(),
             const TransferPage(),
-            _buildPlaceholder('Laporan'),
+            const ReportsPage(),
             const ProfilePage(),
           ],
         ),
@@ -93,51 +95,51 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-Widget _buildHeader() {
-  return Padding(
-    padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-    child: Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: orange,
-            borderRadius: BorderRadius.circular(13),
-          ),
-          child: const Icon(
-            Icons.home_outlined,
-            color: Colors.white,
-            size: 23,
-          ),
-        ),
-        const SizedBox(width: 12),
-        const Expanded(
-          child: Text(
-            'Beranda',
-            style: TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF252525),
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: orange,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: const Icon(
+              Icons.home_outlined,
+              color: Colors.white,
+              size: 23,
             ),
           ),
-        ),
-        IconButton(
-          onPressed: () {},
-          icon: const Icon(Icons.notifications_none_rounded),
-          color: Color(0xFF252525),
-        ),
-        IconButton(
-          onPressed: () {
-            setState(() => selectedIndex = 4);
-          },
-          icon: const Icon(Icons.account_circle_outlined),
-          color: Color(0xFF252525),
-        ),
-      ],
-    ),
-  );
-}
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Beranda',
+              style: TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF252525),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.notifications_none_rounded),
+            color: Color(0xFF252525),
+          ),
+          IconButton(
+            onPressed: () {
+              setState(() => selectedIndex = 4);
+            },
+            icon: const Icon(Icons.account_circle_outlined),
+            color: Color(0xFF252525),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildSearch() {
     return Container(
@@ -229,16 +231,10 @@ Widget _buildHeader() {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 11, color: color),
-            ),
+            Text(subtitle, style: TextStyle(fontSize: 11, color: color)),
           ],
         ),
       ),
@@ -251,16 +247,10 @@ Widget _buildHeader() {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
           ),
         ),
-        Text(
-          action,
-          style: const TextStyle(fontSize: 12, color: Colors.grey),
-        ),
+        Text(action, style: const TextStyle(fontSize: 12, color: Colors.grey)),
       ],
     );
   }
@@ -304,10 +294,7 @@ Widget _buildHeader() {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
                   color: const Color(0xFFFFEEE8),
                   borderRadius: BorderRadius.circular(20),
@@ -494,10 +481,7 @@ Widget _buildHeader() {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF0F1F4),
                   borderRadius: BorderRadius.circular(20),
@@ -531,16 +515,6 @@ Widget _buildHeader() {
           offset: const Offset(0, 4),
         ),
       ],
-    );
-  }
-
-  Widget _buildPlaceholder(String title) {
-    return Center(
-      child: Text(
-        'Halaman $title\nAkan kita buat berikutnya.',
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-      ),
     );
   }
 
@@ -583,8 +557,9 @@ Widget _buildHeader() {
                     style: TextStyle(
                       fontSize: 9,
                       color: isSelected ? orange : Colors.white70,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                     ),
                   ),
                 ],
