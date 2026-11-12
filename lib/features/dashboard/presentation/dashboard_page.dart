@@ -4,6 +4,7 @@ import '../../stock/presentation/stock_page.dart';
 import '../../transactions/presentation/transfer_page.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../reports/presentation/reports_page.dart';
+import '../../stock/presentation/qr_scanner_page.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -128,6 +129,16 @@ class _DashboardPageState extends State<DashboardPage> {
             onPressed: () {},
             icon: const Icon(Icons.notifications_none_rounded),
             color: Color(0xFF252525),
+          ),
+          IconButton(
+            tooltip: 'Scan QR sparepart',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const QrScannerPage()),
+              );
+            },
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            color: orange,
           ),
           IconButton(
             onPressed: () {
