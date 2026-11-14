@@ -6,6 +6,7 @@ import '../../stock/data/sparepart_api.dart';
 import '../../stock/data/toko_api.dart';
 import '../../stock/models/sparepart_model.dart';
 import '../../stock/models/toko_model.dart';
+import '../../stock/presentation/qr_scanner_page.dart';
 import '../data/purchase_api.dart';
 
 class PurchasePage extends StatefulWidget {
@@ -419,7 +420,7 @@ class _PurchasePageState extends State<PurchasePage> {
 
         const SizedBox(height: 10),
         OutlinedButton.icon(
-          onPressed: _showScanInfo,
+          onPressed: isLoadingSpareparts ? null : _scanSparepart,
           icon: Icon(Icons.qr_code_scanner, color: dark),
           label: Text(
             'Scan Barang',
@@ -823,6 +824,43 @@ class _PurchasePageState extends State<PurchasePage> {
     });
   }
 
+  Future<void> _scanSparepart() async {
+    final scannedSparepart = await Navigator.of(context).push<SparepartModel>(
+      MaterialPageRoute<SparepartModel>(builder: (_) => const QrScannerPage()),
+    );
+
+    if (!mounted || scannedSparepart == null) return;
+
+    setState(() {
+      final existingIndex = spareparts.indexWhere(
+        (sparepart) => sparepart.id == scannedSparepart.id,
+      );
+      if (existingIndex == -1) {
+        spareparts = [...spareparts, scannedSparepart];
+      } else {
+        spareparts[existingIndex] = scannedSparepart;
+      }
+
+      final quantityController = quantityControllers[scannedSparepart.id];
+      if (quantityController == null) {
+        quantityControllers[scannedSparepart.id] = TextEditingController(
+          text: '1',
+        );
+      } else {
+        final quantity = int.tryParse(quantityController.text) ?? 0;
+        quantityController.text = '${quantity + 1}';
+      }
+
+      sparepartError = null;
+      final availableSpareparts = spareparts
+          .where((sparepart) => !quantityControllers.containsKey(sparepart.id))
+          .toList();
+      selectedSparepartId = availableSpareparts.isNotEmpty
+          ? availableSpareparts.first.id
+          : null;
+    });
+  }
+
   String _formatDateTime(DateTime dateTime) {
     final date =
         '${dateTime.year.toString().padLeft(4, '0')}-'
@@ -864,14 +902,6 @@ class _PurchasePageState extends State<PurchasePage> {
     return message.startsWith('Exception: ')
         ? message.substring('Exception: '.length)
         : 'Gagal memproses permintaan. $message';
-  }
-
-  void _showScanInfo() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Fitur scan barang akan dibuat pada tahap berikutnya.'),
-      ),
-    );
   }
 
   void _showAttachmentInfo() {

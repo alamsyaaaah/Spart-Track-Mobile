@@ -22,6 +22,7 @@ class _QrScannerPageState extends State<QrScannerPage> {
   PermissionStatus? _cameraPermission;
   bool _isRequestingPermission = true;
   bool _isLookingUp = false;
+  bool _resultReturned = false;
   int _scannerKey = 0;
   bool _notFound = false;
   bool _unauthorized = false;
@@ -141,6 +142,13 @@ class _QrScannerPageState extends State<QrScannerPage> {
       _sparepart = null;
       _scannerKey++;
     });
+  }
+
+  void _returnSparepart(SparepartModel sparepart) {
+    if (_resultReturned) return;
+
+    _resultReturned = true;
+    Navigator.pop(context, sparepart);
   }
 
   Future<void> _returnToLogin() async {
@@ -340,7 +348,7 @@ class _QrScannerPageState extends State<QrScannerPage> {
           label: const Text('Scan Lagi'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => _returnSparepart(sparepart),
           style: FilledButton.styleFrom(backgroundColor: orange),
           child: const Text('Selesai'),
         ),
